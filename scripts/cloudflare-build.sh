@@ -5,14 +5,18 @@ set -euo pipefail
 # Cloudflare Workers Free, no R2, KV, or other paid bindings.
 npm install --no-save --package-lock=false wrangler@4.177.0 esbuild
 export NEXT_TELEMETRY_DISABLED=1
-npm run build
+if [[ -f .next/server/app/index.html && -f .next/server/app/5-letter-words.html && -f .next/BUILD_ID ]] && git diff --quiet 21b04b65c1b65b7f9b388d5c8d68f897548eee0f HEAD -- . ':!scripts/cloudflare-build.sh'; then
+  echo "Reusing previously compiled application pages (only hosting script changed)"
+else
+  npm run build
+fi
 rm -rf .cf-assets
 mkdir -p .cf-assets/_next/static
 cp -a .next/static/. .cf-assets/_next/static/
 cp -a public/. .cf-assets/
 cat > scripts/.cf-generate.ts <<'EOF'
 import { PRODUCTION_WORDS } from '../data/dictionary/words'
-import { getRankedPatternRoutes } from '../lib/patternResolver'
+import { getRankedPatternRoutes } from '../lib/patternGenerator'
 import { mkdirSync, readdirSync, copyFileSync, writeFileSync, statSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 const out = '.cf-assets'
@@ -99,4 +103,6 @@ cat > wrangler.jsonc <<'EOF'
  "observability":{"enabled":false}
 }
 EOF
+node --check .cf-worker.mjs
+test -f .cf-assets/index.html
 find .cf-assets -type f | wc -l
